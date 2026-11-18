@@ -30,9 +30,10 @@
             filter: true,
             requestInterceptor: (request) => {
                 const url = new URL(request.url, window.location.href);
-                if (window.location.hostname === "localhost" && url.hostname === "helios.cs.ifmo.ru") {
-                    url.hostname = "localhost";
-                    request.url = url.toString();
+                const apiPath = url.pathname.match(/\/(?:api|hr)(?:\/|$)/);
+                if (apiPath) {
+                    const base = new URL("../", window.location.href);
+                    request.url = new URL(url.pathname.slice(apiPath.index + 1) + url.search, base).toString();
                 }
                 return request;
             },

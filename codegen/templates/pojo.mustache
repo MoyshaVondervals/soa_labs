@@ -1,0 +1,57 @@
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonValue;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.Objects;
+
+@Schema(name = "{{name}}", {{#description}}description = {{#lambda.javaString}}{{{unescapedDescription}}}{{/lambda.javaString}}, {{/description}}{{#isNullable}}nullable = true, {{/isNullable}}additionalProperties = Schema.AdditionalPropertiesValue.{{#additionalPropertiesType}}TRUE{{/additionalPropertiesType}}{{^additionalPropertiesType}}FALSE{{/additionalPropertiesType}})
+{{>generatedAnnotation}}
+public class {{classname}} implements java.io.Serializable {
+  private static final long serialVersionUID = 1L;
+{{#vars}}
+{{#isEnum}}
+{{>enumClass}}
+{{/isEnum}}
+  private {{{datatypeWithEnum}}} {{name}};
+{{/vars}}
+
+  public {{classname}}() {}
+{{#vars}}
+
+  public {{classname}} {{name}}({{{datatypeWithEnum}}} {{name}}) {
+    this.{{name}} = {{name}};
+    return this;
+  }
+
+  {{>propertySchema}}
+  @JsonProperty({{#required}}required = true, {{/required}}value = "{{baseName}}")
+  public {{{datatypeWithEnum}}} {{getter}}() {
+    return {{name}};
+  }
+
+  @JsonProperty("{{baseName}}")
+  public void {{setter}}({{{datatypeWithEnum}}} {{name}}) {
+    this.{{name}} = {{name}};
+  }
+{{/vars}}
+
+  @Override
+  public boolean equals(Object o) {
+    if (this == o) return true;
+    if (o == null || getClass() != o.getClass()) return false;
+    {{classname}} other = ({{classname}}) o;
+    return {{#vars}}Objects.equals({{name}}, other.{{name}}){{^-last}}
+        && {{/-last}}{{/vars}}{{^vars}}true{{/vars}};
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash({{#vars}}{{name}}{{^-last}}, {{/-last}}{{/vars}});
+  }
+
+  @Override
+  public String toString() {
+    return "{{classname}}{" + {{#vars}}"{{name}}=" + {{name}}{{^-last}} + ", " + {{/-last}}{{/vars}}{{^vars}}""{{/vars}} + "}";
+  }
+}

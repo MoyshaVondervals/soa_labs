@@ -1,0 +1,1043 @@
+openapi: 3.0.1
+info:
+  title: Worker Collection Service
+  description: Управление работниками.
+  version: 1.0.0
+servers:
+- url: https://se.ifmo.ru/~s409361/soa1-worker-hr
+  description: Helios server
+tags:
+- name: Workers
+  description: CRUD работников
+- name: Worker queries
+  description: Поиск и статистика
+- name: Worker organizations
+  description: Назначение и перенос
+paths:
+  /api/workers/position/greater-than/{position}:
+    get:
+      tags:
+      - Worker queries
+      summary: Посчитать работников с большей должностью
+      description: |
+        Считает работников с должностью выше заданной в порядке:
+        `MANAGER < LABORER < BAKER < MANAGER_OF_CLEANING`.
+      operationId: countWorkersWithPositionGreaterThan
+      parameters:
+      - name: position
+        in: path
+        description: "Должность, с которой сравниваются должности работников"
+        required: true
+        schema:
+          $ref: "#/components/schemas/Position"
+        example: LABORER
+      responses:
+        "200":
+          description: Количество работников рассчитано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountResult"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+  /api/workers:
+    get:
+      tags:
+      - Workers
+      summary: Получить страницу работников
+      description: "Пагинация, сортировка и фильтрация по любым полям, включая вло\
+        женные."
+      operationId: getWorkers
+      parameters:
+      - name: page
+        in: query
+        description: "Порядковый номер страницы, начиная с 1"
+        schema:
+          minimum: 1
+          type: integer
+          format: int32
+          default: 1
+      - name: size
+        in: query
+        description: Число элементов на странице
+        schema:
+          maximum: 1000
+          minimum: 1
+          type: integer
+          format: int32
+          default: 20
+      - name: sort
+        in: query
+        description: |
+          `поле:asc` или `поле:desc`. Повторяемый; приоритет слева направо. Поля:
+          `id`, `name`, `coordinates.x`, `coordinates.y`, `creationDate`, `salary`,
+          `endDate`, `position`, `status`, `person.passportID`, `person.eyeColor`,
+          `person.hairColor`, `person.nationality`, `person.location.x`,
+          `person.location.y`, `person.location.z`, `person.location.name`.
+        schema:
+          type: array
+          items:
+            pattern: ^(id|name|coordinates\.x|coordinates\.y|creationDate|salary|endDate|position|status|person\.passportID|person\.eyeColor|person\.hairColor|person\.nationality|person\.location\.x|person\.location\.y|person\.location\.z|person\.location\.name):(asc|desc)$
+            type: string
+        example:
+        - salary:desc
+        - name:asc
+      - name: filter
+        in: query
+        description: |
+          `поле:оператор:значение`. Повторяемый, условия связаны AND; поля как в sort.
+          Операторы: eq, ne, gt, gte, lt, lte, contains (только строки).
+          Для nullable-полей допустимы eq/ne с null. Двоеточие в значении — %3A.
+        schema:
+          type: array
+          items:
+            minLength: 5
+            type: string
+        example:
+        - salary:gte:50000
+        - person.eyeColor:eq:BLACK
+      responses:
+        "200":
+          description: Страница работников успешно получена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerPage"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    post:
+      tags:
+      - Workers
+      summary: Добавить работника
+      description: Создаёт работника; id и creationDate генерируются автоматически.
+      operationId: createWorker
+      parameters:
+      - name: worker
+        in: query
+        description: JSON работника без id и creationDate; передаётся в URL с percent-encoding.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerInput"
+            example:
+              name: Ivan Petrov
+              coordinates:
+                x: 15
+                "y": 714
+              salary: 120000.5
+              endDate: null
+              position: MANAGER
+              status: HIRED
+              person:
+                passportID: "4010123456"
+                eyeColor: BROWN
+                hairColor: BLACK
+                nationality: GERMANY
+                location:
+                  x: 10.5
+                  "y": 20.25
+                  z: 3
+                  name: Main office
+      responses:
+        "201":
+          description: Работник создан
+          headers:
+            Location:
+              description: URL созданного работника
+              style: simple
+              schema:
+                type: string
+                format: uri
+              example: /api/workers/42
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "415":
+          description: Передано тело запроса с неподдерживаемым форматом; данные принимаются
+            только через URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+  /api/workers/{id}:
+    get:
+      tags:
+      - Workers
+      summary: Получить работника по идентификатору
+      description: Возвращает работника по id.
+      operationId: getWorkerById
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      responses:
+        "200":
+          description: Работник найден
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "410":
+          description: Работник отсутствует или удалён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 410
+                error: Gone
+                message: Worker with id 42 does not exist
+                path: /api/workers/42
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    put:
+      tags:
+      - Workers
+      summary: Полностью обновить работника
+      description: "Заменяет изменяемые поля; id, creationDate и организация сохра\
+        няются. Если текущий status отличается от expectedStatus, возвращает 409 б\
+        ез изменений."
+      operationId: replaceWorker
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      - name: worker
+        in: query
+        description: JSON работника без id и creationDate; передаётся в URL с percent-encoding.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerInput"
+            example:
+              name: Ivan Petrov
+              coordinates:
+                x: 15
+                "y": 714
+              salary: 120000.5
+              endDate: null
+              position: MANAGER
+              status: HIRED
+              person:
+                passportID: "4010123456"
+                eyeColor: BROWN
+                hairColor: BLACK
+                nationality: GERMANY
+                location:
+                  x: 10.5
+                  "y": 20.25
+                  z: 3
+                  name: Main office
+      - name: expectedStatus
+        in: query
+        description: Ожидаемый текущий статус; при несовпадении PUT или PATCH возвращает
+          409
+        schema:
+          $ref: "#/components/schemas/Status"
+        example: HIRED
+      responses:
+        "200":
+          description: Работник обновлён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "409":
+          description: Текущий статус работника отличается от expectedStatus
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: Работник отсутствует или удалён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 410
+                error: Gone
+                message: Worker with id 42 does not exist
+                path: /api/workers/42
+        "415":
+          description: Передано тело запроса с неподдерживаемым форматом; данные принимаются
+            только через URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    delete:
+      tags:
+      - Workers
+      summary: Удалить работника
+      description: Удаляет работника и его связь с организацией.
+      operationId: deleteWorker
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      responses:
+        "204":
+          description: Работник удалён; тело ответа отсутствует
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "410":
+          description: Работник отсутствует или удалён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 410
+                error: Gone
+                message: Worker with id 42 does not exist
+                path: /api/workers/42
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    patch:
+      tags:
+      - Workers
+      summary: Изменить статус работника
+      description: Изменяет только status; остальные поля сохраняются. При несовпадении
+        текущего status с expectedStatus возвращает 409 без изменений.
+      operationId: updateWorkerStatus
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      - name: status
+        in: query
+        description: Новый статус работника
+        required: true
+        schema:
+          $ref: "#/components/schemas/Status"
+        example: FIRED
+      - name: expectedStatus
+        in: query
+        description: Ожидаемый текущий статус; при несовпадении PUT или PATCH возвращает
+          409
+        schema:
+          $ref: "#/components/schemas/Status"
+        example: HIRED
+      responses:
+        "200":
+          description: Статус обновлён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "409":
+          description: Текущий статус работника отличается от expectedStatus
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: Работник отсутствует или удалён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 410
+                error: Gone
+                message: Worker with id 42 does not exist
+                path: /api/workers/42
+        "415":
+          description: Передано тело запроса с неподдерживаемым форматом; данные принимаются
+            только через URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+  /api/workers/salary/sum:
+    get:
+      tags:
+      - Worker queries
+      summary: Рассчитать сумму зарплат
+      description: Сумма salary всех работников.
+      operationId: getSalarySum
+      responses:
+        "200":
+          description: Сумма зарплат рассчитана; для пустой коллекции возвращается
+            0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalarySum"
+        "406":
+          description: Запрошен неподдерживаемый формат ответа
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/workers/{id}/organization:
+    get:
+      tags:
+      - Worker organizations
+      summary: Получить принадлежность работника организации
+      description: Возвращает работника и его организацию; до назначения organizationId
+        равен null.
+      operationId: getWorkerOrganization
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      responses:
+        "200":
+          description: Текущая принадлежность работника
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerOrganization"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "410":
+          description: Работник отсутствует или удалён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 410
+                error: Gone
+                message: Worker with id 42 does not exist
+                path: /api/workers/42
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    put:
+      tags:
+      - Worker organizations
+      summary: Назначить или переместить работника в организацию
+      description: |
+        Атомарно проверяет expectedOrganizationId и меняет организацию на organizationId.
+        Для первого назначения expectedOrganizationId=null. Поля Worker сохраняются.
+        Организации должны существовать; при ошибке изменений нет.
+      operationId: setWorkerOrganization
+      parameters:
+      - name: id
+        in: path
+        description: Уникальный идентификатор работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      - name: assignment
+        in: query
+        description: "JSON назначения, передаваемый в URL с percent-encoding"
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationAssignment"
+            example:
+              expectedOrganizationId: 10
+              organizationId: 20
+      responses:
+        "200":
+          description: Принадлежность изменена; поля работника сохранены
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerOrganization"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "409":
+          description: Текущая организация не совпадает с ожидаемой либо исходная
+            и целевая организации совпадают
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: Работник или организация отсутствует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Передано тело запроса с неподдерживаемым форматом; данные принимаются
+            только через URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+  /api/workers/name/contains/{substring}:
+    get:
+      tags:
+      - Worker queries
+      summary: Найти работников по подстроке имени
+      description: Регистрозависимый поиск подстроки в name. Нет совпадений — пустой
+        массив.
+      operationId: getWorkersByNameSubstring
+      parameters:
+      - name: substring
+        in: path
+        description: Непустая искомая подстрока; специальные символы должны быть percent-encoded
+        required: true
+        schema:
+          minLength: 1
+          type: string
+        example: Ivan
+      responses:
+        "200":
+          description: Результаты поиска
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Worker"
+        "400":
+          description: "Отсутствует параметр или неверен синтаксис URL/JSON, тип л\
+            ибо формат"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                timestamp: 2026-09-23T17:00:00+03:00
+                status: 400
+                error: Bad Request
+                message: Query parameter worker contains malformed JSON
+                path: /api/workers
+        "422":
+          description: Нарушены ограничения полей или правила sort/filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+components:
+  schemas:
+    CountResult:
+      required:
+      - count
+      type: object
+      properties:
+        count:
+          minimum: 0
+          type: integer
+          format: int64
+          example: 4
+      additionalProperties: false
+    Error:
+      required:
+      - error
+      - message
+      - path
+      - status
+      - timestamp
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          maximum: 599
+          minimum: 400
+          type: integer
+          format: int32
+        error:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+      additionalProperties: false
+    ValidationError:
+      required:
+      - error
+      - message
+      - path
+      - status
+      - timestamp
+      - violations
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+          enum:
+          - 422
+        error:
+          type: string
+          example: Unprocessable Entity
+        message:
+          type: string
+        path:
+          type: string
+        violations:
+          minItems: 1
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidationError_violations_inner"
+      additionalProperties: false
+    ValidationError_violations_inner:
+      required:
+      - field
+      - message
+      type: object
+      properties:
+        field:
+          type: string
+          example: salary
+        message:
+          type: string
+          example: must be greater than 0
+      additionalProperties: false
+    Position:
+      type: string
+      enum:
+      - MANAGER
+      - LABORER
+      - BAKER
+      - MANAGER_OF_CLEANING
+    Coordinates:
+      required:
+      - x
+      - "y"
+      type: object
+      properties:
+        x:
+          type: integer
+          format: int64
+          example: 15
+        "y":
+          maximum: 714
+          type: integer
+          format: int64
+          example: 714
+      additionalProperties: false
+    Country:
+      type: string
+      nullable: true
+      enum:
+      - USA
+      - GERMANY
+      - CHINA
+      - VATICAN
+    EyeColor:
+      type: string
+      description: Цвет глаз
+      enum:
+      - BLACK
+      - WHITE
+      - BROWN
+    HairColor:
+      type: string
+      description: Цвет волос
+      enum:
+      - RED
+      - BLACK
+      - ORANGE
+      - WHITE
+    Location:
+      required:
+      - x
+      - "y"
+      - z
+      type: object
+      properties:
+        x:
+          type: number
+          format: float
+          example: 10.5
+        "y":
+          type: number
+          format: double
+          example: 20.25
+        z:
+          type: integer
+          format: int32
+          example: 3
+        name:
+          type: string
+          nullable: true
+          example: Main office
+      additionalProperties: false
+      nullable: true
+    Person:
+      required:
+      - eyeColor
+      - hairColor
+      type: object
+      properties:
+        passportID:
+          type: string
+          nullable: true
+          example: "4010123456"
+        eyeColor:
+          $ref: "#/components/schemas/EyeColor"
+        hairColor:
+          $ref: "#/components/schemas/HairColor"
+        nationality:
+          $ref: "#/components/schemas/Country"
+        location:
+          $ref: "#/components/schemas/Location"
+      additionalProperties: false
+    Status:
+      type: string
+      enum:
+      - FIRED
+      - HIRED
+      - RECOMMENDED_FOR_PROMOTION
+      - REGULAR
+      - PROBATION
+    Worker:
+      required:
+      - coordinates
+      - creationDate
+      - id
+      - name
+      - person
+      - position
+      - salary
+      - status
+      type: object
+      properties:
+        id:
+          minimum: 1
+          type: integer
+          description: Уникальный автоматически генерируемый идентификатор
+          format: int64
+          readOnly: true
+          example: 42
+        name:
+          minLength: 1
+          type: string
+          example: Ivan Petrov
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        creationDate:
+          type: string
+          description: Автоматически генерируемая дата создания
+          format: date-time
+          readOnly: true
+          example: 2026-09-23T17:00:00+03:00
+        salary:
+          minimum: 0
+          exclusiveMinimum: true
+          type: number
+          format: float
+          example: 120000.5
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          $ref: "#/components/schemas/Position"
+        status:
+          $ref: "#/components/schemas/Status"
+        person:
+          $ref: "#/components/schemas/Person"
+      additionalProperties: false
+    WorkerInput:
+      required:
+      - coordinates
+      - name
+      - person
+      - position
+      - salary
+      - status
+      type: object
+      properties:
+        name:
+          minLength: 1
+          type: string
+          example: Ivan Petrov
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        salary:
+          minimum: 0
+          exclusiveMinimum: true
+          type: number
+          format: float
+          example: 120000.5
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          $ref: "#/components/schemas/Position"
+        status:
+          $ref: "#/components/schemas/Status"
+        person:
+          $ref: "#/components/schemas/Person"
+      additionalProperties: false
+    SalarySum:
+      required:
+      - sum
+      type: object
+      properties:
+        sum:
+          type: number
+          format: double
+          example: 530000.75
+      additionalProperties: false
+    WorkerOrganization:
+      required:
+      - organizationId
+      - worker
+      type: object
+      properties:
+        worker:
+          $ref: "#/components/schemas/Worker"
+        organizationId:
+          minimum: 1
+          type: integer
+          description: "Текущая организация; null, если работник ещё не назначен"
+          format: int64
+          nullable: true
+          example: 20
+      additionalProperties: false
+    WorkerPage:
+      required:
+      - items
+      - page
+      - size
+      - totalItems
+      - totalPages
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Worker"
+        page:
+          minimum: 1
+          type: integer
+          format: int32
+          example: 1
+        size:
+          minimum: 1
+          type: integer
+          format: int32
+          example: 20
+        totalItems:
+          minimum: 0
+          type: integer
+          format: int64
+          example: 37
+        totalPages:
+          minimum: 0
+          type: integer
+          format: int32
+          example: 2
+      additionalProperties: false
+    OrganizationAssignment:
+      required:
+      - expectedOrganizationId
+      - organizationId
+      type: object
+      properties:
+        expectedOrganizationId:
+          minimum: 1
+          type: integer
+          description: Ожидаемая исходная организация; null только для первого назначения
+          format: int64
+          nullable: true
+          example: 10
+        organizationId:
+          minimum: 1
+          type: integer
+          description: Целевая организация из предварительно настроенного справочника
+          format: int64
+          example: 20
+      additionalProperties: false

@@ -1,0 +1,39 @@
+server:
+  port: ${SERVER_PORT:18543}
+zuul:
+  ignored-services: '*'
+  sensitive-headers: Cookie,Set-Cookie,Authorization
+  add-proxy-headers: true
+  retryable: false
+  host:
+    connect-timeout-millis: 5000
+    socket-timeout-millis: 20000
+  routes:
+    hr:
+      path: /hr/**
+      url: ${HR_BALANCER_URL:https://localhost:18446}
+      strip-prefix: false
+    workers:
+      path: /api/**
+      service-id: worker-service
+      strip-prefix: false
+    frontend:
+      path: /**
+      service-id: worker-service
+      strip-prefix: false
+ribbon:
+  eureka:
+    enabled: true
+  ConnectTimeout: 5000
+  ReadTimeout: 20000
+  MaxAutoRetries: 0
+  MaxAutoRetriesNextServer: 0
+  OkToRetryOnAllOperations: false
+  ServerListRefreshInterval: 3000
+hystrix:
+  command:
+    default:
+      execution:
+        isolation:
+          thread:
+            timeoutInMilliseconds: 25000

@@ -115,7 +115,11 @@ function set(obj: any, path: string, value: any) {
 }
 const date = (v: any) =>
   v ? new Date(String(v)).toLocaleString("ru-RU") : "—";
-let hrBase = "https://localhost:18081";
+const appBase = new URL(".", document.baseURI).href;
+const baseUrl = (url: string) =>
+  new URL(url.endsWith("/") ? url : url + "/", appBase).href;
+let workerBase = appBase;
+let hrBase = appBase;
 class ServiceError extends Error {
   constructor(
     public status: number,
@@ -131,7 +135,7 @@ async function api(
   params: Record<string, string | string[]> = {},
   hr = false,
 ): Promise<any> {
-  const url = new URL(path, hr ? hrBase : location.origin);
+  const url = new URL(path.replace(/^\//, ""), hr ? hrBase : workerBase);
   Object.entries(params).forEach(([k, v]) =>
     (Array.isArray(v) ? v : [v]).forEach((item) =>
       url.searchParams.append(k, item),
@@ -261,7 +265,7 @@ function App() {
           <a href="#workers">Работники</a>
           <a href="#hr">Кадровые операции</a>
           <a href="#queries">Статистика</a>
-          <a href="/docs/swagger-ui.html" target="_blank" rel="noreferrer">
+          <a href={new URL("docs/swagger-ui.html", workerBase).href} target="_blank" rel="noreferrer">
             API ↗
           </a>
         </nav>
@@ -940,11 +944,13 @@ function App() {
             </article>
           </div>
         </section>
-        <footer>
-          <a href={hrBase} target="_blank" rel="noreferrer">
-            Принять сертификат HR в браузере (страница ответит 404 — это нормально) ↗
-          </a>
-        </footer>
+        {new URL(hrBase).origin !== location.origin && (
+          <footer>
+            <a href={hrBase} target="_blank" rel="noreferrer">
+              Принять сертификат HR в браузере (страница ответит 404 — это нормально) ↗
+            </a>
+          </footer>
+        )}
       </main>
       {detail && (
         <div className="overlay" onClick={() => setDetail(null)}>
@@ -1296,15 +1302,18 @@ function WorkerForm({
     </div>
   );
 }
-fetch("/config.json")
+fetch("config.json")
   .then((r) => {
     if (!r.ok) throw Error("config");
     return r.json();
   })
   .then((c) => {
-    hrBase =
-      c.hrBaseUrl ||
-      (c.hrPort ? `https://${location.hostname}:${c.hrPort}` : hrBase);
+    if (c.workerBaseUrl) workerBase = baseUrl(c.workerBaseUrl);
+    hrBase = c.hrBaseUrl
+      ? baseUrl(c.hrBaseUrl)
+      : c.hrPort
+        ? `https://${location.hostname}:${c.hrPort}/`
+        : workerBase;
   })
   .catch(() => {})
   .finally(() => createRoot(document.getElementById("root")!).render(<App />));

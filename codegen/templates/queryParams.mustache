@@ -1,0 +1,8 @@
+{{#isQueryParam}}@QueryParam("{{baseName}}")
+        @Parameter(
+            name = "{{baseName}}",
+            in = ParameterIn.QUERY{{#required}},
+            required = true{{/required}},
+            description = {{#lambda.javaString}}{{{unescapedDescription}}}{{/lambda.javaString}}{{^isModel}}{{>paramExample}}{{/isModel}},
+            {{>paramSchema}})
+        {{#isArray}}List<String>{{/isArray}}{{^isArray}}String{{/isArray}} {{paramName}}{{/isQueryParam}}

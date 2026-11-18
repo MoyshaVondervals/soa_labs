@@ -1,22 +1,23 @@
 package lab.worker.config;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.context.Initialized;
-import jakarta.enterprise.event.Observes;
-import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
+import org.springframework.stereotype.Component;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import javax.transaction.Transactional;
 import java.util.Map;
 import lab.worker.repository.OrganizationRepository;
 
-@ApplicationScoped
+@Component
 public class OrganizationSeeder {
   private static final Map<Long, String> ORGANIZATIONS =
       Map.of(10L, "Организация 10", 20L, "Организация 20", 30L, "Организация 30");
 
-  @Inject private OrganizationRepository organizations;
+  @Autowired private OrganizationRepository organizations;
 
   @Transactional
-  public void seed(@Observes @Initialized(ApplicationScoped.class) Object event) {
+  @EventListener(ApplicationReadyEvent.class)
+  public void seed() {
     ORGANIZATIONS.forEach(organizations::createIfAbsent);
   }
-}
+}//razobrats9l//razobrats9l//razobrats9l//razobrats9l

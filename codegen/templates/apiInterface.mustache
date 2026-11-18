@@ -1,0 +1,20 @@
+    @{{httpMethod}}
+    @Path("{{{vendorExtensions.x-full-path}}}"){{#hasProduces}}
+    @Produces({ {{#produces}}"{{{mediaType}}}"{{^-last}}, {{/-last}}{{/produces}} }){{/hasProduces}}
+    @Operation(
+        operationId = "{{{operationIdOriginal}}}",
+        tags = { {{#tags}}{{#lambda.javaString}}{{{name}}}{{/lambda.javaString}}{{^-last}}, {{/-last}}{{/tags}} },
+        summary = {{#lambda.javaString}}{{{summary}}}{{/lambda.javaString}},
+        description = {{#lambda.javaString}}{{{unescapedNotes}}}{{/lambda.javaString}},
+        responses = { {{#responses}}
+            @ApiResponse(
+                responseCode = "{{{code}}}",
+                description = {{#lambda.javaString}}{{{message}}}{{/lambda.javaString}}{{#headers.0}},
+                headers = { {{#headers}}{{>responseHeader}}{{^-last}}, {{/-last}}{{/headers}} }{{/headers.0}}{{#vendorExtensions.x-has-content}},
+                content = @Content(
+                    mediaType = "application/json",
+                    {{#isArray}}array = @ArraySchema(schema = @Schema(implementation = {{{baseType}}}.class)){{/isArray}}{{^isArray}}schema = @Schema(implementation = {{{baseType}}}.class){{/isArray}}{{#vendorExtensions.x-example-json}},
+                    examples = @ExampleObject(value = {{#lambda.javaString}}{{{.}}}{{/lambda.javaString}}){{/vendorExtensions.x-example-json}}){{/vendorExtensions.x-has-content}}){{^-last}},{{/-last}}{{/responses}}
+        })
+    Response {{nickname}}({{#allParams}}
+        {{>queryParams}}{{>pathParams}}{{^-last}},{{/-last}}{{/allParams}});

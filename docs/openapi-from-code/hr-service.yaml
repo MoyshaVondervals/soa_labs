@@ -1,0 +1,389 @@
+openapi: 3.0.1
+info:
+  title: HR Service
+  description: Кадровые операции через Worker API.
+  version: 1.0.0
+servers:
+- url: https://se.ifmo.ru/~s409361/soa1-worker-hr
+  description: Helios server
+tags:
+- name: HR
+  description: Увольнение и перенос
+paths:
+  /hr/fire/{id}:
+    patch:
+      tags:
+      - HR
+      summary: Уволить работника
+      description: |
+        Перенаправляет PATCH-запрос на `/api/workers/{id}?status=FIRED` первого
+        сервиса. Первый сервис меняет только status; повторный вызов допустим.
+        Клиент должен иметь доступ к адресу первого сервиса в заголовке Location.
+      operationId: fireWorker
+      parameters:
+      - name: id
+        in: path
+        description: ID работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      responses:
+        "307":
+          description: Продолжить тот же PATCH-запрос в Worker Service; итоговый ответ
+            возвращает первый сервис
+          headers:
+            Location:
+              description: Публичный URL операции смены статуса первого сервиса
+              style: simple
+              schema:
+                type: string
+                format: uri-reference
+              example: /api/workers/42?status=FIRED
+        "400":
+          description: "Параметр отсутствует, имеет неверный тип или URL невозможн\
+            о разобрать"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Идентификатор должен быть больше 0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+  /hr/move/{worker-id}/{id-from}/{id-to}:
+    post:
+      tags:
+      - HR
+      summary: Переместить работника между организациями
+      description: |
+        Через PUT `/api/workers/{id}/organization` передаёт assignment:
+        expectedOrganizationId=id-from, organizationId=id-to. Все поля Worker,
+        включая position и salary, сохраняются. При 502/503/504 перед повтором
+        проверьте текущую организацию через GET того же ресурса.
+      operationId: moveWorker
+      parameters:
+      - name: worker-id
+        in: path
+        description: ID работника
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 42
+      - name: id-from
+        in: path
+        description: Идентификатор исходной организации
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 10
+      - name: id-to
+        in: path
+        description: Идентификатор целевой организации
+        required: true
+        schema:
+          minimum: 1
+          type: integer
+          format: int64
+        example: 20
+      responses:
+        "200":
+          description: Работник перемещён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoveResult"
+        "400":
+          description: "Параметр отсутствует, имеет неверный тип или URL невозможн\
+            о разобрать"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Работник не состоит в id-from либо id-from совпадает с id-to
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: Работник или организация отсутствует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Идентификатор должен быть больше 0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "502":
+          description: Некорректный ответ Worker API
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Worker API временно недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: Превышено время ожидания Worker API
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Error:
+      required:
+      - error
+      - message
+      - path
+      - status
+      - timestamp
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: 2026-09-23T17:00:00+03:00
+        status:
+          maximum: 599
+          minimum: 400
+          type: integer
+          format: int32
+          example: 410
+        error:
+          type: string
+          example: Gone
+        message:
+          type: string
+          example: Worker with id 42 does not exist
+        path:
+          type: string
+          example: /hr/fire/42
+      additionalProperties: false
+    ValidationError:
+      required:
+      - error
+      - message
+      - path
+      - status
+      - timestamp
+      - violations
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: 2026-09-23T17:00:00+03:00
+        status:
+          type: integer
+          enum:
+          - 422
+        error:
+          type: string
+          example: Unprocessable Entity
+        message:
+          type: string
+          example: Worker with id 42 does not exist
+        path:
+          type: string
+          example: /hr/fire/42
+        violations:
+          minItems: 1
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidationError_violations_inner"
+      additionalProperties: false
+    ValidationError_violations_inner:
+      required:
+      - field
+      - message
+      type: object
+      properties:
+        field:
+          type: string
+          example: worker-id
+        message:
+          type: string
+          example: must be greater than 0
+      additionalProperties: false
+    Coordinates:
+      required:
+      - x
+      - "y"
+      type: object
+      properties:
+        x:
+          type: integer
+          format: int64
+          example: 15
+        "y":
+          maximum: 714
+          type: integer
+          format: int64
+          example: 714
+      additionalProperties: false
+    Country:
+      type: string
+      nullable: true
+      enum:
+      - USA
+      - GERMANY
+      - CHINA
+      - VATICAN
+    EyeColor:
+      type: string
+      description: Цвет глаз
+      enum:
+      - BLACK
+      - WHITE
+      - BROWN
+    HairColor:
+      type: string
+      description: Цвет волос
+      enum:
+      - RED
+      - BLACK
+      - ORANGE
+      - WHITE
+    Location:
+      required:
+      - x
+      - "y"
+      - z
+      type: object
+      properties:
+        x:
+          type: number
+          format: float
+          example: 10.5
+        "y":
+          type: number
+          format: double
+          example: 20.25
+        z:
+          type: integer
+          format: int32
+          example: 3
+        name:
+          type: string
+          nullable: true
+          example: Main office
+      additionalProperties: false
+      nullable: true
+    MoveResult:
+      required:
+      - organizationFrom
+      - organizationTo
+      - worker
+      type: object
+      properties:
+        worker:
+          $ref: "#/components/schemas/Worker"
+        organizationFrom:
+          minimum: 1
+          type: integer
+          format: int64
+          example: 10
+        organizationTo:
+          minimum: 1
+          type: integer
+          format: int64
+          example: 20
+      additionalProperties: false
+    Person:
+      required:
+      - eyeColor
+      - hairColor
+      type: object
+      properties:
+        passportID:
+          type: string
+          nullable: true
+          example: "4010123456"
+        eyeColor:
+          $ref: "#/components/schemas/EyeColor"
+        hairColor:
+          $ref: "#/components/schemas/HairColor"
+        nationality:
+          $ref: "#/components/schemas/Country"
+        location:
+          $ref: "#/components/schemas/Location"
+      additionalProperties: false
+    Position:
+      type: string
+      enum:
+      - MANAGER
+      - LABORER
+      - BAKER
+      - MANAGER_OF_CLEANING
+    Status:
+      type: string
+      enum:
+      - FIRED
+      - HIRED
+      - RECOMMENDED_FOR_PROMOTION
+      - REGULAR
+      - PROBATION
+    Worker:
+      required:
+      - coordinates
+      - creationDate
+      - id
+      - name
+      - person
+      - position
+      - salary
+      - status
+      type: object
+      properties:
+        id:
+          minimum: 1
+          type: integer
+          description: Уникальный автоматически генерируемый идентификатор
+          format: int64
+          readOnly: true
+          example: 42
+        name:
+          minLength: 1
+          type: string
+          example: Ivan Petrov
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        creationDate:
+          type: string
+          description: Автоматически генерируемая дата создания
+          format: date-time
+          readOnly: true
+          example: 2026-09-23T17:00:00+03:00
+        salary:
+          minimum: 0
+          exclusiveMinimum: true
+          type: number
+          format: float
+          example: 120000.5
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        position:
+          $ref: "#/components/schemas/Position"
+        status:
+          $ref: "#/components/schemas/Status"
+        person:
+          $ref: "#/components/schemas/Person"
+      additionalProperties: false

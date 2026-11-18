@@ -4,6 +4,7 @@ import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;
 import java.util.Map;
 import java.util.Set;
+import lab.hr.api.OpenApiDefinition;
 import lab.hr.config.CorsFilter;
 import lab.hr.config.JsonWriter;
 import lab.hr.config.RequestBodyFilter;
@@ -13,7 +14,7 @@ import lab.hr.exception.UnexpectedExceptionMapper;
 import lab.hr.exception.WebApplicationExceptionMapper;
 
 @ApplicationPath("/hr")
-public class HrApplication extends Application {
+public class HrApplication extends Application implements OpenApiDefinition {
   @Override
   public Set<Class<?>> getClasses() {
     return Set.of(

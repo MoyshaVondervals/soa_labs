@@ -1,0 +1,8 @@
+Require all granted
+DirectoryIndex index.php
+RewriteEngine On
+RewriteBase /~s409361/soa-lab3/
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteCond %{REQUEST_URI} !/index\.php$
+RewriteRule ^ index.php [L]

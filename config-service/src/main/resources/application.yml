@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: config-service
+  profiles:
+    active: native
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${CONFIG_REPOSITORY:file:./config-repo}
+server:
+  address: ${BIND_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:18888}
+  ssl:
+    enabled: true
+    key-store: ${TLS_KEY_STORE:file:./.local/lab3/tls/server.p12}
+    key-store-type: PKCS12
+    key-store-password: ${TLS_PASSWORD}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

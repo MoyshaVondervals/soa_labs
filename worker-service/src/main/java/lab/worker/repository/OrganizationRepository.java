@@ -1,12 +1,12 @@
 package lab.worker.repository;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import org.springframework.stereotype.Component;
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
 import java.util.Optional;
 import lab.worker.model.Organization;
 
-@ApplicationScoped
+@Component
 public class OrganizationRepository {
   @PersistenceContext private EntityManager em;
 
@@ -15,6 +15,17 @@ public class OrganizationRepository {
   }
 
   public void createIfAbsent(long id, String name) {
-    if (em.find(Organization.class, id) == null) em.persist(new Organization(id, name));
+    em.createNativeQuery("insert into " + tableName() + " (id, name) values (:id, :name) on conflict (id) do nothing")
+        .setParameter("id", id)
+        .setParameter("name", name)
+        .executeUpdate();
+  }
+  private String tableName() {
+    var factory = em.getEntityManagerFactory().unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class);
+    var entity = (org.hibernate.persister.entity.AbstractEntityPersister)
+        factory.getMetamodel().entityPersister(Organization.class);
+    return entity.getTableName();
   }
 }
+
+//razobrats9l

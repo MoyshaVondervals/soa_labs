@@ -1,8 +1,9 @@
 package lab.worker;
 
-import jakarta.ws.rs.ApplicationPath;
-import jakarta.ws.rs.core.Application;
-import java.util.Set;
+import javax.ws.rs.ApplicationPath;
+import org.glassfish.jersey.server.ResourceConfig;
+import org.springframework.context.annotation.Configuration;
+import lab.worker.api.OpenApiDefinition;
 import lab.worker.config.CorsFilter;
 import lab.worker.config.JsonWriter;
 import lab.worker.config.RequestBodyFilter;
@@ -12,10 +13,10 @@ import lab.worker.exception.UnexpectedExceptionMapper;
 import lab.worker.exception.WebApplicationExceptionMapper;
 
 @ApplicationPath("/api")
-public class WorkerApplication extends Application {
-  @Override
-  public Set<Class<?>> getClasses() {
-    return Set.of(
+@Configuration
+public class WorkerApplication extends ResourceConfig implements OpenApiDefinition {
+  public WorkerApplication() {
+    registerClasses(
         WorkerController.class,
         JsonWriter.class,
         CorsFilter.class,

@@ -1,0 +1,8 @@
+{{#isPathParam}}@PathParam("{{baseName}}")
+        @Parameter(
+            name = "{{baseName}}",
+            in = ParameterIn.PATH,
+            required = true,
+            description = {{#lambda.javaString}}{{{unescapedDescription}}}{{/lambda.javaString}}{{>paramExample}},
+            {{>paramSchema}})
+        String {{paramName}}{{/isPathParam}}

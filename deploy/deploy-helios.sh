@@ -1,38 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-target="${SOA_SSH_TARGET:-s409361@helios.cs.ifmo.ru}"
+./gradlew build verifyOpenApi
+host="${SOA_SSH_HOST:-s409361@helios.cs.ifmo.ru}"
 port="${SOA_SSH_PORT:-2222}"
-key="${SOA_SSH_KEY:-$HOME/.ssh/helios_ed25519}"
-ssh_opts=(-o BatchMode=yes -o ConnectTimeout=20 -i "$key")
-
-for file in worker-service/build/libs/worker.war hr-service/build/libs/hr.war; do
-  [ -f "$file" ] || { echo "Missing $file: run ./gradlew build first"; exit 1; }
-done
-driver=.local/dist/postgresql.jar
-if [ ! -f "$driver" ]; then
-  mkdir -p .local/dist
-  curl -fsSL --retry 5 -o "$driver" https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar
-fi
-
-echo '==> Upload'
-ssh "${ssh_opts[@]}" -p "$port" "$target" 'umask 077; mkdir -p soa-lab2/dist soa-lab2/deploy'
-scp -q "${ssh_opts[@]}" -P "$port" worker-service/build/libs/worker.war hr-service/build/libs/hr.war "$driver" "$target:soa-lab2/dist/"
-scp -q "${ssh_opts[@]}" -P "$port" deploy/server/setup.sh deploy/server/start.sh deploy/server/stop.sh \
-  deploy/server/secrets.sh deploy/server/Configure.java deploy/server/config.env.example "$target:soa-lab2/deploy/"
-
-echo '==> Stop, configure, start'
-ssh "${ssh_opts[@]}" -p "$port" "$target" '
-  set -e
-  cd soa-lab2
-  if [ ! -f config.env ]; then
-    sed "s/s409361/$(whoami)/g" deploy/config.env.example > config.env && chmod 600 config.env
-  fi
-  bash deploy/stop.sh
-  bash deploy/setup.sh
-  bash deploy/start.sh'
-
-echo '==> Download certificates to .local/helios'
+control="${TMPDIR:-/tmp}/soa-lab3-ssh"
+ssh_args=(-p "$port" -o ControlMaster=auto -o ControlPersist=10m -o "ControlPath=$control")
+scp_args=(-P "$port" -o "ControlPath=$control")
+ssh "${ssh_args[@]}" "$host" 'mkdir -p soa-lab3/dist soa-lab3/deploy/public soa-lab3/config-repo soa-lab3/logs'
+scp "${scp_args[@]}" deploy/helios/*.sh deploy/helios/*.py "$host:soa-lab3/deploy/"
+scp "${scp_args[@]}" deploy/helios/public/index.php deploy/helios/public/.htaccess "$host:soa-lab3/deploy/public/"
+scp "${scp_args[@]}" config-repo/*.yml "$host:soa-lab3/config-repo/"
+ssh "${ssh_args[@]}" "$host" 'if [ -f soa-lab3/run/api-gateway.pid ]; then bash soa-lab3/deploy/stop.sh; fi'
+scp "${scp_args[@]}" config-service/build/libs/config-service.jar discovery-service/build/libs/discovery-service.jar \
+  api-gateway/build/libs/api-gateway.jar worker-service/build/libs/worker.jar hr-app/build/libs/hr.ear "$host:soa-lab3/dist/"
+ssh "${ssh_args[@]}" "$host" 'bash soa-lab3/deploy/install-haproxy.sh && bash soa-lab3/deploy/setup.sh && bash soa-lab3/deploy/start.sh && bash soa-lab3/deploy/publish.sh'
 mkdir -p .local/helios
-scp -q "${ssh_opts[@]}" -P "$port" "$target:soa-lab2/tls/worker.crt" "$target:soa-lab2/tls/hr.crt" .local/helios/
-echo 'Done. Open through the tunnel: bash deploy/tunnel-helios.sh, then https://localhost:18443'
+scp "${scp_args[@]}" "$host:soa-lab3/tls/server.crt" .local/helios/lab3.crt

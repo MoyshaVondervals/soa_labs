@@ -1,12 +1,12 @@
 package lab.worker.config;
 
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.ContainerResponseContext;
-import jakarta.ws.rs.container.ContainerResponseFilter;
-import jakarta.ws.rs.container.PreMatching;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.Provider;
+import javax.ws.rs.container.ContainerRequestContext;
+import javax.ws.rs.container.ContainerRequestFilter;
+import javax.ws.rs.container.ContainerResponseContext;
+import javax.ws.rs.container.ContainerResponseFilter;
+import javax.ws.rs.container.PreMatching;
+import javax.ws.rs.core.Response;
+import javax.ws.rs.ext.Provider;
 
 @Provider
 @PreMatching
@@ -25,9 +25,10 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
       headers.putSingle("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
       headers.putSingle("Access-Control-Allow-Headers", "Accept, Content-Type");
       headers.putSingle("Access-Control-Expose-Headers", "Location");
-      headers.add("Vary", "Origin");
+      headers.add("Vary", "Origin");//razobrats9l
     }
     response.getHeaders().putSingle("Cache-Control", "no-store");
+    response.getHeaders().putSingle("X-Worker-Instance", Settings.get("instance.id", Settings.get("service.host", "worker")));
   }
 
   private static boolean isHrFireRedirect(ContainerRequestContext request, String origin) {

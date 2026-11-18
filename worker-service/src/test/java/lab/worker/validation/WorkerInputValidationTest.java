@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import jakarta.validation.Validation;
+import javax.validation.Validation;
 import java.util.List;
 import lab.worker.dto.OrganizationAssignment;
 import lab.worker.dto.Violation;

@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: worker-service
+  cloud:
+    config:
+      uri: ${CONFIG_SERVER_URL:https://localhost:18888}
+      fail-fast: true

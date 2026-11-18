@@ -1,17 +1,17 @@
 package lab.worker.validation;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validator;
+import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import javax.validation.ConstraintViolation;
+import javax.validation.Validator;
 import java.util.Comparator;
 import java.util.List;
 import lab.worker.dto.Violation;
 import lab.worker.exception.ApiException;
 
-@ApplicationScoped
+@Component
 public class BeanValidator {
-  @Inject private Validator validator;
+  @Autowired private Validator validator;
 
   public BeanValidator() {}
 

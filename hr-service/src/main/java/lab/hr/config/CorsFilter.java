@@ -28,5 +28,6 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
       headers.add("Vary", "Origin");
     }
     response.getHeaders().putSingle("Cache-Control", "no-store");
+    response.getHeaders().putSingle("X-HR-Node", Settings.get("hr.node", "hr"));
   }
 }

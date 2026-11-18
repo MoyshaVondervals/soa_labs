@@ -1,19 +1,19 @@
 package lab.worker.service;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
+import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import javax.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import lab.worker.api.model.WorkerDto;
+import lab.worker.api.model.WorkerOrganizationDto;
+import lab.worker.api.model.WorkerPageDto;
 import lab.worker.dto.OrganizationAssignment;
-import lab.worker.dto.WorkerDto;
 import lab.worker.dto.WorkerInput;
-import lab.worker.dto.WorkerOrganizationDto;
-import lab.worker.dto.WorkerPage;
 import lab.worker.exception.ApiException;
 import lab.worker.mapper.WorkerMapper;
 import lab.worker.model.Organization;
@@ -24,21 +24,26 @@ import lab.worker.query.WorkerQuery;
 import lab.worker.repository.OrganizationRepository;
 import lab.worker.repository.WorkerRepository;
 
-@ApplicationScoped
+@Component
 @Transactional
 public class WorkerService {
-  @Inject private WorkerRepository workers;
-  @Inject private OrganizationRepository organizations;
-  @Inject private WorkerMapper mapper;
+  @Autowired private WorkerRepository workers;
+  @Autowired private OrganizationRepository organizations;
+  @Autowired private WorkerMapper mapper;
 
-  public WorkerPage findPage(WorkerQuery query, int page, int size) {
+  public WorkerPageDto findPage(WorkerQuery query, int page, int size) {
     long total = workers.count(query);
     long offset = (page - 1L) * size;
     List<WorkerDto> items =
         offset >= total
             ? List.of()
             : workers.findPage(query, (int) offset, size).stream().map(mapper::toDto).toList();
-    return new WorkerPage(items, page, size, total, (int) ((total + size - 1) / size));
+    return new WorkerPageDto()
+        .items(items)
+        .page(page)
+        .size(size)
+        .totalItems(total)
+        .totalPages((int) ((total + size - 1) / size));
   }
 
   public WorkerDto findById(long id) {

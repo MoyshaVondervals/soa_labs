@@ -1,0 +1,5 @@
+@Header(
+                    name = "{{{baseName}}}",
+                    description = {{#lambda.javaString}}{{{unescapedDescription}}}{{/lambda.javaString}},
+                    schema = @Schema(type = "{{{openApiType}}}"{{#dataFormat}}, format = "{{{.}}}"{{/dataFormat}}){{#vendorExtensions.x-example-text}},
+                    example = {{#lambda.javaString}}{{{.}}}{{/lambda.javaString}}{{/vendorExtensions.x-example-text}})

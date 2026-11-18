@@ -1,0 +1,164 @@
+name: soa-lab3
+
+x-cloud: &cloud
+  image: eclipse-temurin:17-jre
+  working_dir: /app
+  entrypoint: [bash, /opt/cloud-entrypoint.sh]
+  environment: &cloud-env
+    BIND_ADDRESS: 0.0.0.0
+    SERVER_PORT: 8443
+    TLS_KEY_STORE: file:/opt/tls/server.p12
+    TLS_PASSWORD: ${TLS_PASSWORD:?run bash docker/lab3/init.sh}
+    CONFIG_SERVER_URL: https://config-service:8443
+    EUREKA_URL: https://discovery-service:8443/eureka/
+  healthcheck: &cloud-health
+    test: [CMD-SHELL, 'curl --fail --silent --cacert /opt/tls/server.crt https://localhost:8443/actuator/health > /dev/null']
+    interval: 5s
+    timeout: 3s
+    retries: 60
+    start_period: 20s
+
+x-hr: &hr
+  build:
+    context: payara
+    additional_contexts:
+      dist: ../../.local/dist
+  environment: &hr-env
+    TLS_PASSWORD: ${TLS_PASSWORD}
+    WORKER_BASE_URL: https://api-gateway:8443
+    WORKER_PUBLIC_BASE_URL: https://localhost:${GATEWAY_PORT:-18543}
+    WORKER_TRUSTSTORE: /opt/tls/trust.p12
+    WORKER_TRUSTSTORE_PASSWORD: ${TLS_PASSWORD}
+    APP_CORS_ORIGIN: https://localhost:${GATEWAY_PORT:-18543}
+    EJB_POOL_MIN: ${EJB_POOL_MIN:-2}
+    EJB_POOL_MAX: ${EJB_POOL_MAX:-32}
+    EJB_POOL_RESIZE: ${EJB_POOL_RESIZE:-2}
+    EJB_POOL_IDLE: ${EJB_POOL_IDLE:-60}
+  volumes:
+    - ../../hr-app/build/libs:/deploy:ro
+    - ../../.local/lab3/tls:/opt/tls:ro
+  healthcheck:
+    test: [CMD-SHELL, 'curl --fail --silent --cacert /opt/tls/server.crt -X OPTIONS https://localhost:$${HR_PORT}/hr/fire/1 > /dev/null']
+    interval: 5s
+    timeout: 3s
+    retries: 60
+    start_period: 30s
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: soa_lab3
+      POSTGRES_USER: soa
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, soa, -d, soa_lab3]
+      interval: 2s
+      retries: 30
+
+  config-service:
+    <<: *cloud
+    command: [config-service.jar]
+    environment:
+      <<: *cloud-env
+      CONFIG_REPOSITORY: file:/config-repo
+    volumes:
+      - ../../config-service/build/libs:/app:ro
+      - ../../config-repo:/config-repo:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+      - ./cloud-entrypoint.sh:/opt/cloud-entrypoint.sh:ro
+
+  discovery-service:
+    <<: *cloud
+    command: [discovery-service.jar]
+    environment:
+      <<: *cloud-env
+      SERVICE_HOST: discovery-service
+    volumes:
+      - ../../discovery-service/build/libs:/app:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+      - ./cloud-entrypoint.sh:/opt/cloud-entrypoint.sh:ro
+    depends_on:
+      config-service: {condition: service_healthy}
+
+  worker-1:
+    <<: *cloud
+    command: [worker.jar]
+    environment:
+      <<: *cloud-env
+      SERVICE_HOST: worker-1
+      APP_CORS_ORIGIN: https://localhost:${GATEWAY_PORT:-18543}
+      DB_URL: jdbc:postgresql://postgres:5432/soa_lab3
+      DB_USER: soa
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ../../worker-service/build/libs:/app:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+      - ./cloud-entrypoint.sh:/opt/cloud-entrypoint.sh:ro
+    depends_on:
+      discovery-service: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+
+  worker-2:
+    <<: *cloud
+    command: [worker.jar]
+    environment:
+      <<: *cloud-env
+      SERVICE_HOST: worker-2
+      APP_CORS_ORIGIN: https://localhost:${GATEWAY_PORT:-18543}
+      DB_URL: jdbc:postgresql://postgres:5432/soa_lab3
+      DB_USER: soa
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ../../worker-service/build/libs:/app:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+      - ./cloud-entrypoint.sh:/opt/cloud-entrypoint.sh:ro
+    depends_on:
+      discovery-service: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      worker-1: {condition: service_healthy}
+
+  hr-1:
+    <<: *hr
+    environment:
+      <<: *hr-env
+      HR_PORT: 8181
+      HR_NODE: hr-1
+
+  hr-2:
+    <<: *hr
+    environment:
+      <<: *hr-env
+      HR_PORT: 8281
+      HR_NODE: hr-2
+
+  haproxy:
+    image: haproxy:3.0
+    user: root
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+    depends_on:
+      hr-1: {condition: service_healthy}
+      hr-2: {condition: service_healthy}
+
+  api-gateway:
+    <<: *cloud
+    command: [api-gateway.jar]
+    environment:
+      <<: *cloud-env
+      SERVICE_HOST: api-gateway
+      HR_BALANCER_URL: https://haproxy:8443
+    ports: ["127.0.0.1:${GATEWAY_PORT:-18543}:8443"]
+    volumes:
+      - ../../api-gateway/build/libs:/app:ro
+      - ../../.local/lab3/tls:/opt/tls:ro
+      - ./cloud-entrypoint.sh:/opt/cloud-entrypoint.sh:ro
+    depends_on:
+      worker-1: {condition: service_healthy}
+      worker-2: {condition: service_healthy}
+      haproxy: {condition: service_started}
+
+volumes:
+  pgdata: {}

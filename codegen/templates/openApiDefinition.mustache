@@ -1,0 +1,20 @@
+package {{apiPackage}};
+
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.info.Info;
+import io.swagger.v3.oas.annotations.servers.Server;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@OpenAPIDefinition(
+    info = @Info(
+        title = {{#lambda.javaString}}{{{specInfo.title}}}{{/lambda.javaString}},
+        version = {{#lambda.javaString}}{{{specInfo.version}}}{{/lambda.javaString}}{{#specInfo.description}},
+        description = {{#lambda.javaString}}{{{.}}}{{/lambda.javaString}}{{/specInfo.description}}),
+    servers = { {{#specServers}}
+        @Server(url = {{#lambda.javaString}}{{{url}}}{{/lambda.javaString}}{{#description}}, description = {{#lambda.javaString}}{{{.}}}{{/lambda.javaString}}{{/description}}){{^-last}},{{/-last}}{{/specServers}}
+    },
+    tags = { {{#specTags}}
+        @Tag(name = {{#lambda.javaString}}{{{name}}}{{/lambda.javaString}}{{#description}}, description = {{#lambda.javaString}}{{{.}}}{{/lambda.javaString}}{{/description}}){{^-last}},{{/-last}}{{/specTags}}
+    })
+{{>generatedAnnotation}}
+public interface OpenApiDefinition {}

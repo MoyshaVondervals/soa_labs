@@ -1,0 +1,26 @@
+package {{package}};
+
+{{#imports}}import {{import}};
+{{/imports}}
+
+import {{#useJakartaEe}}jakarta{{/useJakartaEe}}{{^useJakartaEe}}javax{{/useJakartaEe}}.ws.rs.*;
+import {{#useJakartaEe}}jakarta{{/useJakartaEe}}{{^useJakartaEe}}javax{{/useJakartaEe}}.ws.rs.core.Response;
+
+import io.swagger.v3.oas.annotations.*;
+import io.swagger.v3.oas.annotations.enums.*;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.*;
+import io.swagger.v3.oas.annotations.responses.*;
+
+import java.util.List;
+
+@Path("")
+{{>generatedAnnotation}}
+public interface {{classname}} {
+{{#operations}}
+{{#operation}}
+
+{{>apiInterface}}
+{{/operation}}
+}
+{{/operations}}
