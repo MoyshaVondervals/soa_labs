@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:hr="urn:soa:hr:v1"
+           targetNamespace="urn:soa:hr:v1" elementFormDefault="qualified"
+           xmlns:jaxb="https://jakarta.ee/xml/ns/jaxb" jaxb:version="3.0">
+  <xs:annotation>
+    <xs:appinfo><jaxb:globalBindings generateElementProperty="false"/></xs:appinfo>
+  </xs:annotation>
+  <xs:element name="getFireLocation">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="id" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="getFireLocationResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="location" type="xs:anyURI"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="moveWorker">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="workerId" type="xs:string"/>
+        <xs:element name="idFrom" type="xs:string"/>
+        <xs:element name="idTo" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="moveWorkerResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="worker" type="hr:Worker"/>
+        <xs:element name="organizationFrom" type="hr:PositiveId"/>
+        <xs:element name="organizationTo" type="hr:PositiveId"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="HrFault" type="hr:FaultDetail"/>
+
+  <xs:complexType name="Worker">
+    <xs:sequence>
+      <xs:element name="id" type="hr:PositiveId"/>
+      <xs:element name="name" type="hr:WorkerName"/>
+      <xs:element name="coordinates" type="hr:Coordinates"/>
+      <xs:element name="creationDate" type="xs:dateTime"/>
+      <xs:element name="salary" type="hr:Salary"/>
+      <xs:element name="endDate" type="xs:dateTime" minOccurs="0" nillable="true"/>
+      <xs:element name="position" type="hr:Position"/>
+      <xs:element name="status" type="hr:Status"/>
+      <xs:element name="person" type="hr:Person"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="Coordinates">
+    <xs:sequence>
+      <xs:element name="x" type="xs:long"/>
+      <xs:element name="y" type="hr:CoordinateY"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="Person">
+    <xs:sequence>
+      <xs:element name="passportID" type="xs:string" minOccurs="0" nillable="true"/>
+      <xs:element name="eyeColor" type="hr:EyeColor"/>
+      <xs:element name="hairColor" type="hr:HairColor"/>
+      <xs:element name="nationality" type="hr:Country" minOccurs="0" nillable="true"/>
+      <xs:element name="location" type="hr:Location" minOccurs="0" nillable="true"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="Location">
+    <xs:sequence>
+      <xs:element name="x" type="xs:float"/>
+      <xs:element name="y" type="xs:double"/>
+      <xs:element name="z" type="xs:int"/>
+      <xs:element name="name" type="xs:string" minOccurs="0" nillable="true"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="Violation">
+    <xs:sequence>
+      <xs:element name="field" type="xs:string"/>
+      <xs:element name="message" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="FaultDetail">
+    <xs:sequence>
+      <xs:element name="status" type="xs:int"/>
+      <xs:element name="message" type="xs:string"/>
+      <xs:element name="violations" type="hr:Violation" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:simpleType name="PositiveId">
+    <xs:restriction base="xs:long"><xs:minInclusive value="1"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="WorkerName">
+    <xs:restriction base="xs:string"><xs:minLength value="1"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Salary">
+    <xs:restriction base="xs:float"><xs:minExclusive value="0"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="CoordinateY">
+    <xs:restriction base="xs:long"><xs:maxInclusive value="714"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Position">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="MANAGER"/>
+      <xs:enumeration value="LABORER"/>
+      <xs:enumeration value="BAKER"/>
+      <xs:enumeration value="MANAGER_OF_CLEANING"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Status">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="FIRED"/>
+      <xs:enumeration value="HIRED"/>
+      <xs:enumeration value="RECOMMENDED_FOR_PROMOTION"/>
+      <xs:enumeration value="REGULAR"/>
+      <xs:enumeration value="PROBATION"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="EyeColor">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="BLACK"/>
+      <xs:enumeration value="WHITE"/>
+      <xs:enumeration value="BROWN"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="HairColor">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="RED"/>
+      <xs:enumeration value="BLACK"/>
+      <xs:enumeration value="ORANGE"/>
+      <xs:enumeration value="WHITE"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Country">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="USA"/>
+      <xs:enumeration value="GERMANY"/>
+      <xs:enumeration value="CHINA"/>
+      <xs:enumeration value="VATICAN"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

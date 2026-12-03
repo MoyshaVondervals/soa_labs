@@ -1,4 +1,4 @@
-# Worker & HR — СОА, лабораторная работа №3
+# Worker & HR — СОА, лабораторные работы №3–4
 
 API сохраняет контракт лабы 2. Файлы `docs/openapi/worker-service.yaml` и `docs/openapi/hr-service.yaml` — источник правды и не изменяются при сборке. Веб-клиент, оба API и Swagger UI доступны через один HTTPS API Gateway.
 
@@ -12,8 +12,9 @@ API сохраняет контракт лабы 2. Файлы `docs/openapi/wor
                    ├── /api/** ── Ribbon ───┘
                    ├── /** ────── Ribbon ──► React / Swagger UI на Worker
                    │
-                   └── /hr/** ──► HAProxy ──┬──► Payara 1: WAR + EJB-пул
-                                          └──► Payara 2: WAR + EJB-пул
+                   ├── /hr/** ──► Mule ── SOAP ──┐
+                   └── /soap/** ────────────────► HAProxy ──┬──► Payara 1: SOAP WAR + EJB-пул
+                                                         └──► Payara 2: SOAP WAR + EJB-пул
                                                    │
                                              Worker API через Zuul
 ```
@@ -25,8 +26,9 @@ API сохраняет контракт лабы 2. Файлы `docs/openapi/wor
 | `worker-service` | Spring Boot, Jersey/JAX-RS, Spring JPA, PostgreSQL; регистрируется в Eureka и получает настройки из Config Service |
 | `config-service` | Spring Cloud Config Server, native repository `config-repo/` |
 | `discovery-service` | Eureka Server |
-| `api-gateway` | Zuul Proxy; маршруты Worker используют Eureka и Ribbon, HR направляется в HAProxy |
-| `hr-service` | JAX-RS WAR: контроллер обращается к бизнес-интерфейсу, фильтры и обработчики ошибок |
+| `api-gateway` | Zuul направляет REST HR в Mule, SOAP HR в HAProxy и запросы Worker через Eureka и Ribbon |
+| `mule-hr` | Mule CE 3.9.0 в отдельном контейнере Java 8. HTTPS listener принимает REST, HTTPS request connector отправляет SOAP 1.1 на HAProxy |
+| `hr-service` | SOAP endpoint в WAR для Payara 6 на Java 17. Исторические классы JAX-RS используются при проверке OpenAPI |
 | `hr-ejb` | EJB JAR: `@Stateless HrService`, `@Remote HrBusiness`, валидация параметров и HTTPS-клиент Worker |
 | `hr-app` | EAR, объединяющий WAR и EJB JAR; общие библиотеки находятся в `EAR/lib` |
 | `frontend` | React + Vite; обе группы API вызываются на адресе текущего шлюза |
@@ -70,6 +72,12 @@ shasum -a 256 .local/dist/payara.zip
 
 Ожидаемый SHA-256: `4f8248f1fc2cedf14a829dbec73768bc824c2c418d60843c30a365a6ef76f486`.
 
+Для Mule один раз загрузите дистрибутив. Dockerfile проверяет его SHA-256 при сборке:
+
+```sh
+curl -fL --retry 2 -o .local/dist/mule-runtime.tar.gz https://repository.mulesoft.org/releases/org/mule/distributions/mule-standalone/3.9.0/mule-standalone-3.9.0.tar.gz
+```
+
 ```sh
 bash docker/lab3/init.sh
 ./gradlew build
@@ -80,6 +88,32 @@ docker compose -f docker/lab3/compose.yaml up -d --build --wait --wait-timeout 3
 - Worker: **https://localhost:18543/api/workers**
 - HR: **https://localhost:18543/hr/**
 - Swagger UI: **https://localhost:18543/docs/swagger-ui.html**
+
+### Лаба 4. SOAP-интерфейс HR
+
+Контракт SOAP 1.1 находится в `hr-service/src/main/webapp/WEB-INF/wsdl/`.
+Публичный WSDL на локальном стенде — <https://localhost:18543/soap/hr?wsdl>.
+Gradle генерирует интерфейс и JAXB-модели задачей `:hr-service:generateSoap`
+при сборке WAR. Endpoint делегирует обе операции удалённому `HrBusiness`.
+`getFireLocation` возвращает адрес смены статуса, а `moveWorker` выполняет перевод.
+При ошибке прикладной статус передаётся в `detail/HrFault/status`.
+
+После запуска Compose выполните из корня репозитория:
+
+```sh
+uv run tests/lab4/check.py
+python tests/lab4/check_mule.py
+python tests/lab3/check.py
+```
+
+Проверка использует Zeep, CA стенда и опубликованный WSDL. Она создаёт своего
+работника, проверяет операции через Zuul и оба узла Payara и удаляет работника
+в блоке `finally`. Для другого порта передайте `--base https://localhost:ПОРТ`.
+
+`check_mule.py` вызывает публичные REST-маршруты и по `X-HR-Trace` сопоставляет
+каждый ответ с одной записью HAProxy: `POST /soap/hr`, SOAPAction и узел из
+`X-HR-Node`. Для другого порта используйте `--port ПОРТ`. Проверка lab3
+покрывает успешный перенос работника с полным объектом в JSON и конкурентные запросы.
 
 Swagger UI направляет интерактивные запросы на текущий шлюз; сами YAML отдаются без изменения. Для доверия HTTPS используется `.local/lab3/tls/server.crt`. Сертификаты, приватные ключи и случайные пароли остаются в игнорируемых `.local/lab3/` и `docker/lab3/.env`.
 
@@ -108,7 +142,7 @@ bash docker/lab3/deploy.sh
 | `EJB_POOL_RESIZE` | 2 | Шаг расширения и сокращения |
 | `EJB_POOL_IDLE` | 60 | Время простоя до сокращения, секунды |
 
-После изменения параметров пересоздайте узлы: `docker compose -f docker/lab3/compose.yaml up -d --force-recreate hr-1 hr-2`. HAProxy использует round robin и проверяет доступность JAX-RS приложения по OPTIONS. Метрики EJB включены; пример получения:
+После изменения параметров пересоздайте узлы: `docker compose -f docker/lab3/compose.yaml up -d --force-recreate hr-1 hr-2`. HAProxy использует round robin и проверяет доступность WSDL запросом GET. Метрики EJB включены; пример получения:
 
 ```sh
 docker compose -f docker/lab3/compose.yaml exec -T hr-1 /opt/payara6/bin/asadmin get --monitor 'server.applications.hr.*'
@@ -132,7 +166,49 @@ Postman-коллекция лабы 2 проверяет 54 запроса и 23
 
 `failover.sh` останавливает второй Worker и вторую Payara, ждёт обновления discovery/балансировщиков, повторяет проверки на оставшихся узлах и запускает остановленные контейнеры через EXIT trap.
 
-## Helios
+## Helios — лабораторная 4
+
+Стенд для `s408992` использует `~/soa-lab4`, Mule Standalone 4.12.0 и
+OpenJDK 17. Для REST-клиента путь проходит через Zuul, Mule, HAProxy и SOAP HR.
+При переносе работника EJB вызывает внутренний SOAP-маршрут Mule, который
+отправляет один PUT через Zuul в Worker. В PostgreSQL Worker использует таблицы
+`lab4_workers` и `lab4_organizations` в схеме пользователя.
+
+Соберите сервисы и приложение Mule из корня репозитория на Java 17:
+
+```sh
+./gradlew build verifyOpenApi
+mvn -f mule-hr/pom.xml package
+```
+
+Запустите `bash deploy/deploy-helios-lab4.sh` после сборки. Скрипт загружает
+артефакты по SSH, настраивает два домена Payara и запускает Mule через Java.
+Для новой установки нужны локальный архив `.local/dist/payara.zip`, установленный
+`~/soa-lab4/runtime/mule-standalone-4.12.0` и место для артефактов и доменов.
+Скрипт проверяет архив Payara и при необходимости собирает HAProxy на FreeBSD.
+Для экономии потоков профиль Helios запускает Config Service, Eureka, Worker и
+Zuul в одной JVM. Каждый сервис загружается из собственного Spring Boot JAR
+и обслуживает свой HTTPS-порт. Перезапуск этой JVM перезапускает все четыре
+сервиса. Mule и оба домена Payara работают отдельными процессами.
+Публичная точка входа после публикации — `https://se.ifmo.ru/~s408992/soa-lab4/`.
+Проверка WSDL, обоих SOAP-узлов, переноса и ошибок:
+
+```sh
+uv run tests/lab4/check.py --base https://se.ifmo.ru/~s408992/soa-lab4
+python3 tests/lab4/check_mule.py --helios-user s408992
+```
+
+Для запуска уже установленного стенда используйте служебную SSH-сессию:
+
+```sh
+ssh -p 2222 s408992@helios.cs.ifmo.ru 'bash ~/soa-lab4/deploy/start.sh'
+```
+
+Для остановки замените `start.sh` на `stop.sh`. В интерактивной оболочке
+Helios может действовать `_JAVA_OPTIONS` с лимитом metaspace 128 МиБ.
+Компактному процессу Spring требуется больше памяти для метаданных классов.
+
+## Helios — лабораторная 3
 
 Публичный адрес: **https://se.ifmo.ru/~s409361/soa-lab3/**. Проброс портов для него не нужен: PHP-прокси в отдельном `~/public_html/soa-lab3` передаёт все запросы в Zuul с проверкой самоподписанного сертификата. OpenAPI YAML передаются без изменения. Старая лаба 2 удалена. Её прежний публичный URL также направлен в лабу 3 для совместимости адресов OpenAPI.
 

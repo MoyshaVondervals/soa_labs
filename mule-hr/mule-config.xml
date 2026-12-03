@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd">
+  <http:listener-config name="rest" protocol="HTTPS" host="0.0.0.0" port="8443">
+    <tls:context>
+      <tls:key-store path="/opt/tls/mule.p12" type="PKCS12" password="${TLS_PASSWORD}" keyPassword="${TLS_PASSWORD}"/>
+    </tls:context>
+  </http:listener-config>
+  <http:request-config name="payara" protocol="HTTPS" host="haproxy" port="8443" responseTimeout="15000">
+    <tls:context><tls:trust-store path="/opt/tls/trust.p12" type="PKCS12" password="${TLS_PASSWORD}"/></tls:context>
+  </http:request-config>
+  <flow name="hr-rest-to-soap">
+    <http:listener config-ref="rest" path="/hr/*"/>
+    <component class="lab.mule.PrepareRequest"/>
+    <choice>
+      <when expression="#[flowVars.soapAction != null]">
+        <http:request config-ref="payara" path="/soap/hr" method="POST" followRedirects="false">
+          <http:request-builder>
+            <http:header headerName="Content-Type" value="text/xml; charset=utf-8"/>
+            <http:header headerName="SOAPAction" value="#[flowVars.soapAction]"/>
+            <http:header headerName="X-HR-Trace" value="#[flowVars.trace]"/>
+          </http:request-builder>
+          <http:success-status-code-validator values="200,500"/>
+        </http:request>
+        <component class="lab.mule.ReadSoapResponse"/>
+      </when>
+      <otherwise><logger level="DEBUG" message="Handled REST request locally"/></otherwise>
+    </choice>
+    <catch-exception-strategy>
+      <component class="lab.mule.TransportError"/>
+    </catch-exception-strategy>
+  </flow>
+</mule>

@@ -17,7 +17,7 @@ known = set()
 
 
 def inventory():
-    result = subprocess.run(['ps', '-U', str(os.getuid()), '-o', 'pid,nlwp,command'],
+    result = subprocess.run(['ps', '-ww', '-U', str(os.getuid()), '-o', 'pid,nlwp,command'],
                             capture_output=True, text=True, check=True, timeout=3)
     rows = {}
     for line in result.stdout.splitlines():
@@ -30,36 +30,43 @@ def inventory():
 
 
 def owned(rows):
-    candidates = set()
-    for name in ('config-service', 'discovery-service', 'worker-1', 'worker-2', 'api-gateway', 'haproxy'):
-        path = root / f'run/{name}.pid'
-        if path.exists():
-            try:
-                candidates.add(int(path.read_text().strip()))
-            except (ValueError, OSError):
-                pass
+    pids = set()
+    def include(pidfile, markers):
+        try:
+            pid = int(pidfile.read_text().strip())
+        except (ValueError, OSError):
+            return
+        if pid not in rows:
+            return
+        command = rows[pid][1]
+        if not ('java' in command.split()[0] or 'haproxy' in command.split()[0]):
+            return
+        if root.name != 'soa-lab4' or any(marker in command for marker in markers):
+            pids.add(pid)
+    for name in ('config-service', 'discovery-service', 'worker-1', 'worker-2', 'api-gateway', 'cloud-compact'):
+        include(root / f'run/{name}.pid', [f'-Dsoa.home={root} '])
+    include(root / 'run/haproxy.pid', [f'-f {root}/haproxy.cfg'])
+    include(root / 'run/mule.pid', [f'-Dmule.base={root}/mule-base '])
     for node in (1, 2):
-        path = root / f'domains/hr-{node}/config/pid'
-        if path.exists():
-            try:
-                candidates.add(int(path.read_text().strip()))
-            except (ValueError, OSError):
-                pass
-    return {pid for pid in candidates if pid in rows and
-            ('java' in rows[pid][1].split()[0] or 'haproxy' in rows[pid][1].split()[0])}
+        domain = root / f'domains/hr-{node}'
+        include(domain / 'config/pid', [str(domain), str(domain.resolve())])
+    return pids
 
 
-def shutdown(pids):
+def shutdown(pids, grace=3):
     for pid in pids:
         try:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    time.sleep(3)
-    try:
-        remaining = owned(inventory()) & pids
-    except (OSError, subprocess.SubprocessError, RuntimeError):
-        remaining = pids
+    remaining = pids
+    deadline = time.monotonic() + grace
+    while remaining and time.monotonic() < deadline:
+        time.sleep(1)
+        try:
+            remaining &= owned(inventory())
+        except (OSError, subprocess.SubprocessError, RuntimeError):
+            return
     for pid in remaining:
         try:
             os.kill(pid, signal.SIGKILL)
@@ -73,7 +80,7 @@ while True:
         known = owned(rows)
         count = sum(row[0] for row in rows.values())
     except (OSError, subprocess.SubprocessError, RuntimeError):
-        print('Resource inventory failed; stopping lab 3 services', flush=True)
+        print(f'Resource inventory failed; stopping {root.name} services', flush=True)
         shutdown(known)
         raise SystemExit(1)
     if args.status:
@@ -85,10 +92,10 @@ while True:
             raise SystemExit(1)
         break
     if args.stop:
-        shutdown(known)
+        shutdown(known, grace=30 if root.name == 'soa-lab4' else 3)
         break
     if count >= args.limit:
-        print(f'Thread budget reached: {count}/{args.limit}; stopping lab 3 services', flush=True)
+        print(f'Thread budget reached: {count}/{args.limit}; stopping {root.name} services', flush=True)
         shutdown(known)
         raise SystemExit(1)
     time.sleep(1)

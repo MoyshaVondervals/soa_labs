@@ -38,7 +38,7 @@ x-hr: &hr
     - ../../hr-app/build/libs:/deploy:ro
     - ../../.local/lab3/tls:/opt/tls:ro
   healthcheck:
-    test: [CMD-SHELL, 'curl --fail --silent --cacert /opt/tls/server.crt -X OPTIONS https://localhost:$${HR_PORT}/hr/fire/1 > /dev/null']
+    test: [CMD-SHELL, 'curl --fail --silent --cacert /opt/tls/server.crt https://localhost:$${HR_PORT}/soap/hr?wsdl > /dev/null']
     interval: 5s
     timeout: 3s
     retries: 60
@@ -135,6 +135,8 @@ services:
 
   haproxy:
     image: haproxy:3.0
+    environment:
+      PUBLIC_AUTHORITY: localhost:${GATEWAY_PORT:-18543}
     user: root
     volumes:
       - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
@@ -143,6 +145,25 @@ services:
       hr-1: {condition: service_healthy}
       hr-2: {condition: service_healthy}
 
+  mule:
+    build:
+      context: ../../mule-hr
+      additional_contexts:
+        dist: ../../.local/dist
+        contract: ../../hr-service/src/main/webapp/WEB-INF/wsdl
+    environment:
+      TLS_PASSWORD: ${TLS_PASSWORD}
+      APP_CORS_ORIGIN: https://localhost:${GATEWAY_PORT:-18543}
+    volumes:
+      - ../../.local/lab3/tls:/opt/tls:ro
+    depends_on:
+      haproxy: {condition: service_started}
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS --cacert /opt/tls/mule.crt -X OPTIONS https://localhost:8443/hr/fire/1 > /dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
   api-gateway:
     <<: *cloud
     command: [api-gateway.jar]
@@ -150,6 +171,8 @@ services:
       <<: *cloud-env
       SERVICE_HOST: api-gateway
       HR_BALANCER_URL: https://haproxy:8443
+      MULE_URL: https://mule:8443
+      TRUST_STORE: /opt/tls/gateway-trust.p12
     ports: ["127.0.0.1:${GATEWAY_PORT:-18543}:8443"]
     volumes:
       - ../../api-gateway/build/libs:/app:ro
@@ -158,6 +181,7 @@ services:
     depends_on:
       worker-1: {condition: service_healthy}
       worker-2: {condition: service_healthy}
+      mule: {condition: service_healthy}
       haproxy: {condition: service_started}
 
 volumes:
