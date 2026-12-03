@@ -16,7 +16,11 @@ if [ "$1" = api-gateway ]; then
   threads=4
   export EUREKA_CLIENT_REGISTER_WITH_EUREKA=false
 fi
-exec java -Xms16m -Xmx"${heap}m" -Xss512k -XX:+UseSerialGC -Xint -XX:-UseNotificationThread -XX:MaxMetaspaceSize=96m -XX:CompressedClassSpaceSize=16m -XX:ReservedCodeCacheSize=32m -XX:ActiveProcessorCount=1 \
+compilation=(-Xint)
+if [[ "$SOA_LAB" == soa-lab4 ]]; then
+  compilation=(-XX:TieredStopAtLevel=1 -XX:CICompilerCount=1)
+fi
+exec java "-Dsoa.home=$SOA_HOME" -Xms16m -Xmx"${heap}m" -Xss512k -XX:+UseSerialGC "${compilation[@]}" -XX:-UseNotificationThread -XX:MaxMetaspaceSize=96m -XX:CompressedClassSpaceSize=16m -XX:ReservedCodeCacheSize=32m -XX:ActiveProcessorCount=1 \
   -Dserver.tomcat.threads.max="$threads" -Dserver.tomcat.threads.min-spare=1 -Dhealth.config.enabled=false -Dspring.cloud.config.server.health.enabled=false \
   -Deureka.instance.instance-id="$INSTANCE_ID" \
   -Djavax.net.ssl.trustStore="$WORKER_TRUSTSTORE" \

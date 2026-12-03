@@ -9,9 +9,13 @@ zuul:
     connect-timeout-millis: 5000
     socket-timeout-millis: 20000
   routes:
+    soap:
+      path: /soap/**
+      url: ${HR_BALANCER_URL:https://localhost:18446}
+      strip-prefix: false
     hr:
       path: /hr/**
-      url: ${HR_BALANCER_URL:https://localhost:18446}
+      url: ${MULE_URL:https://localhost:18447}
       strip-prefix: false
     workers:
       path: /api/**

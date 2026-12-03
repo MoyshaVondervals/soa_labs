@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:hr="urn:soa:hr:v1"
+             targetNamespace="urn:soa:hr:v1" name="HrSoapService">
+  <types>
+    <xs:schema>
+      <xs:import namespace="urn:soa:hr:v1" schemaLocation="hr-v1.xsd"/>
+    </xs:schema>
+  </types>
+  <message name="getFireLocation"><part name="parameters" element="hr:getFireLocation"/></message>
+  <message name="getFireLocationResponse"><part name="parameters" element="hr:getFireLocationResponse"/></message>
+  <message name="moveWorker"><part name="parameters" element="hr:moveWorker"/></message>
+  <message name="moveWorkerResponse"><part name="parameters" element="hr:moveWorkerResponse"/></message>
+  <message name="HrFault"><part name="parameters" element="hr:HrFault"/></message>
+  <portType name="HrPortType">
+    <operation name="getFireLocation">
+      <input message="hr:getFireLocation"/>
+      <output message="hr:getFireLocationResponse"/>
+      <fault name="HrFault" message="hr:HrFault"/>
+    </operation>
+    <operation name="moveWorker">
+      <input message="hr:moveWorker"/>
+      <output message="hr:moveWorkerResponse"/>
+      <fault name="HrFault" message="hr:HrFault"/>
+    </operation>
+  </portType>
+  <binding name="HrBinding" type="hr:HrPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="getFireLocation">
+      <soap:operation soapAction="urn:soa:hr:v1/getFireLocation"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="HrFault"><soap:fault name="HrFault" use="literal"/></fault>
+    </operation>
+    <operation name="moveWorker">
+      <soap:operation soapAction="urn:soa:hr:v1/moveWorker"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="HrFault"><soap:fault name="HrFault" use="literal"/></fault>
+    </operation>
+  </binding>
+  <service name="HrSoapService">
+    <port name="HrPort" binding="hr:HrBinding">
+      <soap:address location="https://localhost:18543/soap/hr"/>
+    </port>
+  </service>
+</definitions>

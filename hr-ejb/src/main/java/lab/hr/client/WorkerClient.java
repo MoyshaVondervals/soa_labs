@@ -35,22 +35,30 @@ public class WorkerClient {
   private static final String RETRY_HINT = "; check current organization before retrying";
 
   private Client client;
+  private WorkerBridgeClient bridge;
 
   @PostConstruct
   void init() {
+    String trustStore = Settings.get("worker.truststore", "");
+    KeyStore trust = trustStore.isEmpty() ? null : loadTrustStore(trustStore);
+    String endpoint = Settings.get("worker.bridge.soap.url", "");
+    if (!endpoint.isBlank()) {
+      bridge = new WorkerBridgeClient(endpoint, trust);
+      return;
+    }
     ClientBuilder builder =
         ClientBuilder.newBuilder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS);
-    String trustStore = Settings.get("worker.truststore", "");
-    if (!trustStore.isEmpty()) builder.trustStore(loadTrustStore(trustStore));
+    if (trust != null) builder.trustStore(trust);
     client = builder.build();
   }
 
   @PreDestroy
   void close() {
-    client.close();
+    if (client != null) client.close();
   }
 
   public WorkerOrganizationDto assignOrganization(long workerId, OrganizationAssignment assignment) {
+    if (bridge != null) return bridge.assign(workerId, assignment);
     URI uri =
         URI.create(
             Settings.workerBaseUrl()

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd">
+  <tls:context name="upstreamTls">
+    <tls:trust-store path="${TLS_TRUSTSTORE}" type="PKCS12" password="${TLS_PASSWORD}"/>
+  </tls:context>
+  <http:listener-config name="rest">
+    <http:listener-connection protocol="HTTPS" host="127.0.0.1" port="${MULE_PORT}">
+      <tls:context>
+        <tls:key-store path="${TLS_KEYSTORE}" type="PKCS12" password="${TLS_PASSWORD}" keyPassword="${TLS_PASSWORD}"/>
+      </tls:context>
+    </http:listener-connection>
+  </http:listener-config>
+  <http:request-config name="payara" responseTimeout="15000">
+    <http:request-connection protocol="HTTPS" host="localhost" port="${HR_PROXY_PORT}" tlsContext="upstreamTls"/>
+  </http:request-config>
+
+  <flow name="hr-rest-to-soap">
+    <http:listener config-ref="rest" path="/hr/*" outputMimeType="application/octet-stream">
+      <http:response statusCode="#[vars.result.status]">
+        <http:headers>#[vars.result.headers]</http:headers>
+      </http:response>
+    </http:listener>
+    <set-variable variableName="restPath" value="#[attributes.requestPath]"/>
+    <set-variable variableName="origin" value="#[attributes.headers.origin default '']"/>
+    <set-variable variableName="request" value="#[output application/java --- java!lab::mule4::HrFacade::prepare(attributes.method, vars.restPath, attributes.headers.accept default '', vars.origin, sizeOf((payload default '') as Binary) > 0)]"/>
+    <choice>
+      <when expression="#[vars.request.operation != null]">
+        <http:request config-ref="payara" path="/soap/hr" method="POST" followRedirects="false"
+                      requestStreamingMode="NEVER" outputMimeType="application/octet-stream">
+          <http:body>#[vars.request.body]</http:body>
+          <http:headers>#[{'Content-Type':'text/xml; charset=utf-8', 'SOAPAction':vars.request.soapAction, 'X-HR-Trace':vars.request.trace}]</http:headers>
+          <http:response-validator><http:success-status-code-validator values="200,500"/></http:response-validator>
+        </http:request>
+        <set-variable variableName="result" value="#[output application/java --- java!lab::mule4::HrFacade::decode(payload as Binary, vars.request.operation, attributes.headers.'x-hr-node' default '', vars.request.trace, vars.restPath, vars.origin)]"/>
+      </when>
+      <otherwise>
+        <set-variable variableName="result" value="#[vars.request]"/>
+      </otherwise>
+    </choice>
+    <set-payload value="#[vars.result.body]" mimeType="application/octet-stream"/>
+    <error-handler>
+      <on-error-continue type="ANY">
+        <set-variable variableName="status" value="#[output application/java
+          var detail = lower(error.description default '')
+          ---
+          if (error.errorType.identifier == 'TIMEOUT') 504
+          else if ((detail contains 'ssl') or (detail contains 'certificate') or (detail contains 'pkix')) 502
+          else if (error.errorType.identifier == 'CONNECTIVITY') 503
+          else 502]"/>
+        <set-variable variableName="result" value="#[output application/java --- java!lab::mule4::HrFacade::transportError(vars.status, vars.restPath default '', vars.origin default '')]"/>
+        <set-payload value="#[vars.result.body]" mimeType="application/octet-stream"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+</mule>

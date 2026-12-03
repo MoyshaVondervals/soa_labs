@@ -20,3 +20,16 @@ if [ ! -f "$out/server.p12" ]; then
   openssl pkcs12 -in "$out/server.p12" -passin env:TLS_PASSWORD -nodes -out "$out/server.pem"
   chmod 600 "$out"/*.p12 "$out/server.pem"
 fi
+
+# Give the new HTTPS listener its own identity, including on existing stands.
+if [ ! -f "$out/mule.p12" ]; then
+  keytool -genkeypair -alias mule -keyalg RSA -keysize 2048 -validity 825 \
+    -dname 'CN=mule' -ext 'SAN=dns:mule,dns:localhost' -keystore "$out/mule.p12" \
+    -storetype PKCS12 -storepass:env TLS_PASSWORD
+fi
+keytool -exportcert -rfc -alias mule -keystore "$out/mule.p12" \
+  -storepass:env TLS_PASSWORD -file "$out/mule.crt"
+cp "$out/trust.p12" "$out/gateway-trust.tmp.p12"
+keytool -importcert -noprompt -alias mule -file "$out/mule.crt" \
+  -keystore "$out/gateway-trust.tmp.p12" -storepass:env TLS_PASSWORD
+mv "$out/gateway-trust.tmp.p12" "$out/gateway-trust.p12"

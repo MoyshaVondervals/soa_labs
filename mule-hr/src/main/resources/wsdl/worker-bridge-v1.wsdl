@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:hr="urn:soa:hr:v1"
+             xmlns:br="urn:soa:worker-bridge:v1" xmlns:jaxws="https://jakarta.ee/xml/ns/jaxws"
+             targetNamespace="urn:soa:worker-bridge:v1" name="WorkerBridgeService">
+  <types>
+    <xs:schema targetNamespace="urn:soa:worker-bridge:v1" elementFormDefault="qualified">
+      <xs:import namespace="urn:soa:hr:v1" schemaLocation="hr-v1.xsd"/>
+      <xs:element name="assignOrganization">
+        <xs:complexType><xs:sequence>
+          <xs:element name="workerId" type="xs:long"/>
+          <xs:element name="expectedOrganizationId" type="xs:long"/>
+          <xs:element name="organizationId" type="xs:long"/>
+        </xs:sequence></xs:complexType>
+      </xs:element>
+      <xs:element name="assignOrganizationResponse">
+        <xs:complexType><xs:sequence>
+          <xs:element name="worker" type="hr:Worker"/>
+          <xs:element name="organizationId" type="xs:long"/>
+        </xs:sequence></xs:complexType>
+      </xs:element>
+      <xs:element name="WorkerBridgeFault" type="hr:FaultDetail"/>
+    </xs:schema>
+  </types>
+  <message name="AssignRequest"><part name="parameters" element="br:assignOrganization"/></message>
+  <message name="AssignResponse"><part name="parameters" element="br:assignOrganizationResponse"/></message>
+  <message name="BridgeFault"><part name="fault" element="br:WorkerBridgeFault"/></message>
+  <portType name="WorkerBridge">
+    <jaxws:bindings><jaxws:enableWrapperStyle>false</jaxws:enableWrapperStyle></jaxws:bindings>
+    <operation name="assignOrganization">
+      <input message="br:AssignRequest"/><output message="br:AssignResponse"/>
+      <fault name="BridgeFault" message="br:BridgeFault"/>
+    </operation>
+  </portType>
+  <binding name="WorkerBridgeBinding" type="br:WorkerBridge">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="assignOrganization">
+      <soap:operation soapAction="urn:soa:worker-bridge:v1/assignOrganization"/>
+      <input><soap:body use="literal"/></input><output><soap:body use="literal"/></output>
+      <fault name="BridgeFault"><soap:fault name="BridgeFault" use="literal"/></fault>
+    </operation>
+  </binding>
+  <service name="WorkerBridgeService">
+    <port name="WorkerBridgePort" binding="br:WorkerBridgeBinding">
+      <soap:address location="https://localhost/internal/worker-bridge"/>
+    </port>
+  </service>
+</definitions>

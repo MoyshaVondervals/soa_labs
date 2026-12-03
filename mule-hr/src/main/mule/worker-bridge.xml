@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+                          http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+    <http:request-config name="workerGateway" responseTimeout="10000">
+        <http:request-connection protocol="HTTPS" host="${WORKER_GATEWAY_HOST}" port="${WORKER_GATEWAY_PORT}" tlsContext="upstreamTls"/>
+    </http:request-config>
+    <flow name="worker-organization-bridge">
+        <http:listener config-ref="rest" path="/internal/worker-bridge" allowedMethods="POST">
+            <http:response statusCode="#[vars.responseStatus default 200]">
+                <http:headers><![CDATA[#[{'Content-Type':'text/xml; charset=UTF-8'}]]]></http:headers>
+            </http:response>
+        </http:listener>
+        <set-variable variableName="cmd" value="#[output application/java --- modules::WorkerBridge::command(payload)]"/>
+        <logger level="INFO" message="Worker bridge #[correlationId]: PUT /api/workers/#[vars.cmd.workerId]/organization"/>
+        <http:request config-ref="workerGateway" method="PUT" path="/api/workers/{id}/organization"
+                      followRedirects="false" sendBodyMode="NEVER">
+            <http:headers><![CDATA[#[{Accept: 'application/json'}]]]></http:headers>
+            <http:uri-params><![CDATA[#[output application/java --- {id: vars.cmd.workerId as String}]]]></http:uri-params>
+            <http:query-params><![CDATA[#[output application/java --- {assignment: write({
+                expectedOrganizationId: vars.cmd.expectedOrganizationId,
+                organizationId: vars.cmd.organizationId
+            }, 'application/json', {indent: false}) as String}]]]></http:query-params>
+            <http:response-validator><http:success-status-code-validator values="100..599"/></http:response-validator>
+        </http:request>
+        <choice>
+            <when expression="#[attributes.statusCode == 200 and (lower(attributes.headers.'content-type' default '') startsWith 'application/json')]">
+                <set-payload value="#[output application/xml encoding='UTF-8' --- modules::WorkerBridge::success(payload)]"/>
+            </when>
+            <otherwise>
+                <set-variable variableName="responseStatus" value="#[500]"/>
+                <set-payload value="#[output application/xml encoding='UTF-8' ---
+                    if (([400,409,410,422] contains attributes.statusCode) and
+                        (lower(attributes.headers.'content-type' default '') startsWith 'application/json'))
+                        modules::WorkerBridge::fault(attributes.statusCode, payload.message as String, payload.violations default [])
+                    else modules::WorkerBridge::fault(502, 'Unexpected Worker API response')]"/>
+            </otherwise>
+        </choice>
+        <error-handler>
+            <on-error-continue type="ANY">
+                <set-variable variableName="responseStatus" value="#[500]"/>
+                <set-payload value="#[output application/xml encoding='UTF-8' ---
+                    if (error.errorType.identifier == 'TIMEOUT') modules::WorkerBridge::fault(504, 'Worker API request timed out; check current organization before retrying')
+                    else if ((lower(error.description default '') contains 'ssl') or (lower(error.description default '') contains 'certificate')) modules::WorkerBridge::fault(502, 'Worker API TLS validation failed')
+                    else if (error.errorType.identifier == 'CONNECTIVITY') modules::WorkerBridge::fault(503, 'Worker API is unavailable; check current organization before retrying')
+                    else modules::WorkerBridge::fault(502, 'Invalid Worker bridge request or response')]"/>
+            </on-error-continue>
+        </error-handler>
+    </flow>
+</mule>

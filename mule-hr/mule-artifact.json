@@ -1,0 +1,10 @@
+{
+  "minMuleVersion": "4.12.0",
+  "requiredProduct": "MULE",
+  "configs": ["hr-rest.xml", "worker-bridge.xml"],
+  "javaSpecificationVersions": ["17"],
+  "classLoaderModelLoaderDescriptor": {
+    "id": "mule",
+    "attributes": { "exportedPackages": ["lab.mule4"] }
+  }
+}
