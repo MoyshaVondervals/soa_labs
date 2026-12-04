@@ -53,6 +53,16 @@ for node in nodes:
         connector.set('enabled', 'false')
         connector.set('address', '127.0.0.1')
     if lab == 'soa-lab4':
+        # Let the web engine run session maintenance for its child contexts.
+        manager = config.find('./web-container/session-config/session-manager/manager-properties')
+        if manager is not None:
+            manager.set('reap-interval-in-seconds', '0')
+        # Public health checks use the HR WSDL; Swagger is served by Worker.
+        for tag in ('microprofile-healthcheck-configuration', 'microprofile-metrics-configuration',
+                    'microprofile-openapi-configuration'):
+            endpoint = config.find(tag)
+            if endpoint is not None:
+                endpoint.set('enabled', 'false')
         for listener in config.findall('./iiop-service/iiop-listener'):
             listener.set('address', '127.0.0.1')
         # Payara maps a JMS host named "localhost" to 0.0.0.0 on its lazy proxy.
@@ -102,6 +112,8 @@ for node in nodes:
     for pool in config.findall('./thread-pools/thread-pool'):
         pool.set('min-thread-pool-size', '1')
         pool.set('max-thread-pool-size', '4')
+        if lab == 'soa-lab4' and pool.get('name') == 'http-thread-pool':
+            pool.set('max-thread-pool-size', '2')
     tree.write(path, encoding='UTF-8', xml_declaration=True)
 
 health = ('GET', '/soap/hr?wsdl', 200) if lab == 'soa-lab4' else ('OPTIONS', '/hr/fire/1', 204)
